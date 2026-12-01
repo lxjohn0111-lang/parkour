@@ -9,7 +9,8 @@ import { AudioSys } from './audio.js';
 import { UI } from './ui.js';
 import { SDK } from './sdk.js';
 import { Save } from './save.js';
-import { LEVELS, PALETTES, WRAPS, endlessLevel, dailyLevel } from './config.js';
+import { LEVELS, PALETTES, WRAPS, TUTORIAL, endlessLevel, dailyLevel } from './config.js';
+import { Tutorial } from './tutorial.js';
 import { clamp, damp, smooth, todaySeed } from './util.js';
 import { Diag } from './diag.js';
 import { Hunter } from './hunter.js';
@@ -50,7 +51,7 @@ class Game {
     this.hp = 100; this.stars = 0; this.smokes = 0; this.invuln = 0; this.calmT = 0;
     this.hookTarget = null; this.hookScanT = 0; this.hintQ = []; this.hintT = 0; this.coinStreak = 0; this.coinT = 0;
     this.fxHurt = 0; this.fxFlash = 0; this.fade = 1; this.fadeTarget = 0; this.fxHidden = 0; this.sat = 1;
-    this.endlessDepth = 1; this.adCount = 0;
+    this.endlessDepth = 1; this.sessionPlay = 0; this.gear = null; this.freeKobanAt = -1e9;
     this.diag = new Diag(); this.diag.game = this; this.diagT = 0;
     this.tally = {};
     this.ts = 1; this.slowT = 0; this.slowK = 1; this.freezeT = 0; this.fovKick = 0; this.alarmK = 0;
@@ -103,9 +104,10 @@ class Game {
 
     if (!SDK.sdk) {
       // outside CrazyGames there are no ads: the reward buttons just grant the reward
-      document.querySelector('#f-revive small').textContent = 'Once per run';
-      document.querySelector('#r-double small').textContent = 'Bonus';
+      document.querySelectorAll('.adtag').forEach((el) => { el.textContent = el.textContent.replace(/^(Watch an ad|Watch ad|Ad)\s*·?\s*/i, '') || 'Bonus'; });
+      document.querySelector('#f-revive .adtag').textContent = 'Once per run';
     }
+    document.body.classList.toggle('adslive', SDK.adsLive);
     SDK.onAdState = (on) => { this.audio.setDucked(on); };
     SDK.onSettings(() => this.audio.setMuted(SDK.muted));
     this.audio.setMuted(SDK.muted);
@@ -117,14 +119,18 @@ class Game {
 
     ui0(0.6, 'Raising the rooftops…');
     await new Promise((r) => setTimeout(r, 30));
-    this.loadWorld(this.nextCampaignLevel());
+    this.tutorial = new Tutorial(this);
+    // brand-new players skip the menu: straight into the training night
+    const d = Save.data, fresh = !d.tutorialDone && d.totals.runs === 0 && d.unlocked <= 1;
+    if (!fresh && !d.tutorialDone) { d.tutorialDone = true; Save.save(); }
+    this.loadWorld(fresh ? TUTORIAL : this.nextCampaignLevel());
     ui0(1, 'Ready');
     this.resize();
     this.last = performance.now();
-    // warm the shaders up behind the loading card, then reveal the menu
+    // warm the shaders up behind the loading card
     this.frame(this.last);
-    this.toMenu(true);
     SDK.loadingStop();
+    if (fresh) await this.startRun(TUTORIAL); else this.toMenu(true);
     requestAnimationFrame((t) => this.loop(t));
   }
 
@@ -198,6 +204,7 @@ class Game {
   resetRun() {
     this.run = { time: 0, koban: 0, alerts: 0, deaths: 0, cat: false, revived: false, maxFlow: 0, checkpoint: this.world.checkpoints[0], started: false };
     this.hp = this.stats.maxHp; this.stars = this.stats.starMax; this.smokes = this.stats.smokeMax;
+    if (this.gear) { this.stars += this.gear.stars; this.smokes += this.gear.smokes; this.gear = null; this.ui.toast('Geared up: +3 shuriken, +1 smoke'); }
     this.over = false; this.invuln = 0; this.calmT = 0; this.sat = 1; this.fxHurt = 0; this.coinStreak = 0;
     this.player.style = 0;
     this.run.jobAlerts = 0;
@@ -213,7 +220,9 @@ class Game {
   async startRun(def, withAd = false) {
     if (this.busy) return;
     this.busy = true;
-    this.audio.init();
+    // sound may only start after the player's first click or key (straight-to-training has none yet)
+    const ua = navigator.userActivation;
+    if (!ua || ua.hasBeenActive) this.audio.init();
     this.fadeTarget = 1;
     await wait(360);
     if (withAd) await this.showMidgame();
@@ -226,8 +235,9 @@ class Game {
     this.ui.hideScreens();
     this.ui.hud(true);
     this.set('playing');
-    this.ui.intro(this.def, this.pal, this.mission);
-    this.ui.set('obj-title', `${this.def.endless || this.def.daily ? this.def.name.toUpperCase() : 'NIGHT ' + this.def.id} · ${this.mission.verb}`);
+    if (this.def.tutorial) { this.tutorial.start(); this.ui.banner('修行', 'TRAINING', 'gold'); }
+    else { this.tutorial.stop(); this.ui.intro(this.def, this.pal, this.mission); }
+    this.ui.set('obj-title', this.def.tutorial ? 'TRAINING' : `${this.def.endless || this.def.daily ? this.def.name.toUpperCase() : 'NIGHT ' + this.def.id} · ${this.mission.verb}`);
     this.ui.set('obj-text', this.mission.objective);
     this.audio.setMode('calm');
     Save.data.totals.runs++; Save.save();
@@ -285,8 +295,9 @@ class Game {
   }
   onRestartKey() { if (this.state === 'playing' && this.run.started) this.respawn(false); }
 
-  async toMenu(first = false) {
+  async toMenu(first = false, withAd = false) {
     if (!first) { this.fadeTarget = 1; await wait(300); }
+    if (withAd) await this.showMidgame();
     this.over = true;
     this.set('menu');
     this.ui.hud(false); this.ui.clearTransient();
@@ -303,11 +314,43 @@ class Game {
     else def = LEVELS[Math.min(LEVELS.length, this.def.id + 1) - 1];
     await this.startRun(def, true);
   }
+  // A natural break between runs (never during play). Nobody sees an ad before they have had a
+  // proper minute of play; after that the SDK decides whether one is due.
   async showMidgame() {
-    // natural break between runs; the SDK decides whether an ad is actually due
-    this.adCount++;
-    if (this.adCount < 2) return;
+    if (this.sessionPlay < 60) return;
+    this.ui.adBreak(true);
     await SDK.midgame();
+    this.ui.adBreak(false);
+  }
+
+  // ---- rewarded ads: always the player's choice, reward only when the ad played to the end
+  async rewardedAd() {
+    if (this.busy) return false;
+    this.busy = true;
+    const ok = await SDK.rewarded();
+    this.busy = false;
+    if (!ok) this.ui.toast(SDK.adFailText);
+    return ok;
+  }
+  async gearUp() {
+    if (this.gear || !(await this.rewardedAd())) return;
+    this.gear = { stars: 3, smokes: 1 };
+    this.audio.pickup();
+    this.ui.rewardTaken('r-gear', 'READY FOR NEXT NIGHT');
+  }
+  async restock() {
+    if (this.run.restocked || !(await this.rewardedAd())) return;
+    this.run.restocked = true;
+    this.stars += 3; this.smokes += 1;
+    this.audio.pickup();
+    this.ui.rewardTaken('p-restock', 'RESTOCKED');
+  }
+  async freeKoban() {
+    if (Date.now() - this.freeKobanAt < 180000 || !(await this.rewardedAd())) return;
+    this.freeKobanAt = Date.now();
+    Save.data.koban += 60; Save.save();
+    this.audio.buy();
+    this.ui.renderShop();
   }
 
   // Back to the last shrine lantern.
@@ -330,10 +373,7 @@ class Game {
   }
   async reviveWithAd() {
     if (this.busy || this.run.revived) return;
-    this.busy = true;
-    const ok = await SDK.rewarded();
-    this.busy = false;
-    if (!ok) { this.ui.toast('No ad available right now'); return; }
+    if (!(await this.rewardedAd())) return;
     this.run.revived = true;
     this.actors.resetAlert();
     this.actors.dropSmoke(this.player.pos.x, this.player.pos.y, this.player.pos.z);
@@ -344,11 +384,7 @@ class Game {
     this.set('playing');
   }
   async doubleReward() {
-    if (this.busy || !this.lastResult || this.lastResult.doubled) return;
-    this.busy = true;
-    const ok = await SDK.rewarded();
-    this.busy = false;
-    if (!ok) { this.ui.toast('No ad available right now'); return; }
+    if (!this.lastResult || this.lastResult.doubled || !(await this.rewardedAd())) return;
     this.lastResult.doubled = true;
     Save.data.koban += this.lastResult.earn;
     Save.save();
@@ -490,6 +526,7 @@ class Game {
     if (this.over) return;
     this.over = true;
     this.combo.bank();
+    if (this.def.tutorial) this.tutorial.finish();
     const def = this.def, r = this.run, d = Save.data;
     const time = r.time;
     const contracts = this.mission.contractState();
@@ -636,6 +673,8 @@ class Game {
     this.hunter.record(p.pos);
     A.update(dt);
     this.mission.update(dt);
+    this.tutorial.update(dt);
+    if (!this.over) this.sessionPlay += dt;
     if (this.escapeT > 0) { this.escapeT -= dt; if (this.escapeT <= 0 && !this.over) this.releaseHound(); }
     this.hunter.update(dt);
     this.combo.update(dt);

@@ -888,7 +888,7 @@ export class World {
     const row = clamp(Math.round(n * 0.45), 2, n - 3);
     const m = (this.mission = { type, row, roofs: [] });
     if (type === 'signal') for (const f of [0.2, 0.33, 0.46]) m.roofs.push(this.jobRoof(clamp(Math.round(n * f), 1, n - 3)));
-    else if (type === 'pickpocket') m.roofs.push(this.jobRoof(row, false));
+    else if (type === 'pickpocket' || def.tutorial) m.roofs.push(this.jobRoof(row, false));
     else m.roofs.push(this.jobRoof(row));
   }
   placeMission() {
@@ -903,6 +903,11 @@ export class World {
       this.guardDefs.push({ kind: 'sentry', pts: [[b.x1 - 1.2, b.cz], [b.x0 + 1.2, b.cz]], facing: 0 });
     } else if (m.type === 'pickpocket') {
       this.guardDefs.push({ kind: 'sentry', role: 'courier', pts: ridge, facing: Math.PI });
+    } else if (this.def.tutorial) {
+      // the practice guard: stands still on the roof before the loot, looking the other way
+      const pe = this.path[2];
+      const x = (pe.enter + pe.cross) / 2;
+      this.guardDefs.push({ kind: 'sentry', dummy: true, pts: [[x, pe.b.cz - 2.2], [x, pe.b.cz - 2.2]], facing: 0 });
     } else if (m.type === 'steal') {
       this.guardDefs.push({ kind: 'sentry', pts: [[b.x0 + 1.4, b.cz], [b.cx - 1.6, b.cz]], facing: Math.PI });
       this.guardDefs.push({ kind: 'sentry', pts: [[b.x1 - 1.4, b.cz], [b.cx + 1.6, b.cz]], facing: 0 });

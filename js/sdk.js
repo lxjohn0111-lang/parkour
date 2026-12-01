@@ -57,10 +57,13 @@ export const SDK = {
     return matchMedia('(pointer: coarse)').matches && 'ontouchstart' in window;
   },
 
-  // Shows an ad. Resolves true when the ad played to the end.
+  // Shows an ad. Resolves true when the ad played to the end; lastAdError says why it did not.
+  lastAdError: '',
+  get adsLive() { return this.available && !!this.sdk.ad; },
   _ad(type) {
+    this.lastAdError = '';
     return new Promise((resolve) => {
-      if (!this.available) return resolve(type === 'rewarded' && !this.sdk); // no SDK at all: dev build, grant
+      if (!this.available) { this.lastAdError = 'unavailable'; return resolve(type === 'rewarded' && !this.sdk); } // no SDK at all: dev build, grant
       if (this.adActive) return resolve(false);
       let done = false;
       const finish = (ok) => {
@@ -73,15 +76,42 @@ export const SDK = {
         this.sdk.ad.requestAd(type, {
           adStarted: () => { this.adActive = true; this.onAdState && this.onAdState(true); },
           adFinished: () => finish(true),
-          adError: () => finish(false),
+          adError: (e) => { this.lastAdError = String((e && (e.message || e.code)) || e || 'error'); finish(false); },
         });
       } catch (e) { finish(false); }
       // never leave the game hanging if the SDK stays silent
-      setTimeout(() => { if (!this.adActive) finish(false); }, 6000);
+      setTimeout(() => { if (!this.adActive) { if (!this.lastAdError) this.lastAdError = 'timeout'; finish(false); } }, 6000);
     });
   },
   midgame() { return this._ad('midgame'); },
   rewarded() { return this._ad('rewarded'); },
+  // A friendly line for a rewarded ad that did not play.
+  get adFailText() {
+    const e = this.lastAdError.toLowerCase();
+    if (e.includes('too soon')) return 'Ad not ready yet. Try again in a moment';
+    if (e.includes('progress')) return 'An ad is already playing';
+    return 'No ad available right now. Try again later';
+  },
+
+  // ---- Banners (menus and end screens only, never during play). A container is refreshed
+  // at most once a minute; when its screen closes the banner is cleared.
+  bannerAt: {},
+  get bannersLive() { return this.available && !!this.sdk.banner && typeof this.sdk.banner.requestResponsiveBanner === 'function'; },
+  showBanner(id) {
+    if (!this.bannersLive) return false;
+    const now = Date.now();
+    if (now - (this.bannerAt[id] || 0) < 60000) return false;
+    this.bannerAt[id] = now;
+    try {
+      const r = this.sdk.banner.requestResponsiveBanner(id);
+      if (r && typeof r.catch === 'function') r.catch((e) => console.warn('[sdk] banner', id, e));
+    } catch (e) { console.warn('[sdk] banner', id, e); return false; }
+    return true;
+  },
+  clearBanner(id) {
+    if (!this.bannersLive) return;
+    try { if (typeof this.sdk.banner.clearBanner === 'function') this.sdk.banner.clearBanner(id); } catch (e) { /* ignore */ }
+  },
 
   // ---- Progress: the CrazyGames data module when the SDK is running (saved to the player's
   // CrazyGames account and synced across devices), the browser's localStorage otherwise.

@@ -79,9 +79,33 @@ SDK v3 integration lives in `js/sdk.js` and `js/save.js`:
 * `SDK.init()` on boot, `loadingStart` / `loadingStop` around world generation.
 * `gameplayStart` / `gameplayStop` on every transition in and out of live play.
 * `happytime()` on an S rank or a newly earned seal.
-* Midgame ads between runs (next night / retry), never on the very first run.
-* Rewarded ads: revive in place once per run, and double the koban on the results screen.
 * Audio is muted while an ad plays and follows the platform's mute setting.
+
+### Ads
+
+Placed for CrazyGames' ad guidelines: nothing interrupts live play, rewarded ads are always the
+player's choice and only pay out when the ad finishes, and banners sit on menus and end screens
+only, in the game's own ink-and-gold frame with an "Advertisement" label.
+
+| Kind | Where |
+| --- | --- |
+| Midgame | At natural breaks: next night, retry, restart, quit to menu. Only after a minute of play in the session, so the first minutes are ad-free; the SDK's own frequency cap decides the rest. |
+| Rewarded | Revive in place (once per run) · double koban on the results screen · "gear up" (+3 shuriken, +1 smoke next night) · restock in the pause menu (once per run) · +60 koban in the hideout (every 3 minutes) |
+| Banner | Main menu (300×250 beside the title, 320×50 on short screens) · results · captured screen · hideout |
+
+Banners use `requestResponsiveBanner` on a container sized to a standard ad size. A size is only
+used when the whole container is on screen without scrolling, otherwise no banner is requested.
+A container is refreshed at most once a minute and cleared when its screen closes.
+If a rewarded ad does not play (too soon, already playing, none available) the player gets a
+short message and keeps the button.
+
+### First-time players
+
+A fresh player skips the menu and lands straight in a short training night (`TUTORIAL` in
+`js/config.js`, prompts in `js/tutorial.js`). One prompt at a time, a key and a word: run, jump the
+gap, flip, take down a practice guard, grab the loot, run to the kite. Each prompt clears the
+moment the move is done (+5 koban and a chime). It can be skipped, and it can be replayed from
+Settings. When it is finished or skipped the save remembers it, and the player goes on to night 1.
 
 Every SDK call is guarded, so the game also runs where the SDK is missing or disabled.
 
@@ -104,6 +128,7 @@ Every SDK call is guarded, so the game also runs where the SDK is missing or dis
 | `js/mission.js` | Nightly jobs (steal, assassinate, pickpocket, signal) and bonus contracts |
 | `js/hunter.js` | The Hound: the pursuer that runs the player's own route |
 | `js/combo.js` | Trick combos, rank tiers, banking |
+| `js/tutorial.js` | First-time training night prompts |
 | `js/weather.js` | Rain with lightning, snow, blossom storm, mist |
 | `js/diag.js` | Touch diagnostics saved to the artifact's database; inactive outside claude.ai |
 

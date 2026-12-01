@@ -13,6 +13,7 @@ const DEFAULT = () => ({
   daily: { seed: 0, best: 0, score: 0 },
   seenIntro: false,
   totals: { runs: 0, caught: 0, koban: 0, cats: 0 },
+  tutorialDone: false,
   settings: { sens: 1, sfx: 0.8, music: 0.6, quality: -1, invertY: false, fov: 80 },
 });
 
@@ -49,18 +50,21 @@ export const Save = {
     if (migrated) this.flush();
     return this.data;
   },
-  // Debounced: many changes in a burst become one write.
+  // Debounced and throttled: a burst of changes becomes one write, and the data module is
+  // written at most once every 10 s (the latest state always lands).
+  _at: -1e9,
   save() {
     clearTimeout(this._timer);
-    this._timer = setTimeout(() => this.flush(), 250);
+    const wait = Math.max(250, this._at + 10000 - Date.now());
+    this._timer = setTimeout(() => this.flush(), wait);
   },
-  // Write now (also used when the page is hidden or closed), only if something changed.
+  // Write now (when the page is hidden or closed, or after a long pause), only if something changed.
   flush() {
     clearTimeout(this._timer);
     let json;
     try { json = JSON.stringify(this.data); } catch (e) { return; }
     if (json === this._last) return;
-    if (SDK.setItem(SAVE_KEY, json)) this._last = json;
+    if (SDK.setItem(SAVE_KEY, json)) { this._last = json; this._at = Date.now(); }
   },
   reset() { this.data = DEFAULT(); this.flush(); },
   up(key) { return this.data.upgrades[key] || 0; },

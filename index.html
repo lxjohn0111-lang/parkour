@@ -60,6 +60,7 @@
   </div>
   <div id="tier" class="hidden"><span class="jp"></span><span class="en"></span></div>
   <div id="prompt" class="hidden"></div>
+  <div id="coach" class="hidden"><div class="keys"></div><div class="txt"><div class="word"></div><div class="sub"></div></div><div class="dots"></div><button id="coach-skip" type="button">SKIP ›</button></div>
   <div id="slash" class="hidden"><i></i><span class="jp">斬</span></div>
   <div id="banner" class="hidden"><span class="jp"></span><span class="en"></span></div>
   <div id="hint" class="hidden"></div>
@@ -103,6 +104,7 @@
       <button class="btn ghost" id="b-settings"><span>SETTINGS</span></button>
     </nav>
   </div>
+  <div class="adslot hidden" id="slot-menu"><div id="ad-menu"></div></div>
   <div class="wallet"><span class="koban"><b class="coin"></b><span id="m-koban">0</span></span><span class="seal-n"><b class="seal on"></b><span id="m-seals">0</span></span><span class="cat-n">招 <span id="m-cats">0</span></span></div>
 </section>
 
@@ -116,9 +118,11 @@
 <section id="s-shop" class="screen panel-screen">
   <div class="panel wide">
     <header><h3>HIDEOUT</h3><span class="koban big"><b class="coin"></b><span id="shop-koban">0</span></span><button class="x" data-back>BACK</button></header>
+    <div class="shop-top"><button class="btn gold small reward" id="shop-free"><span>+60 KOBAN</span><small class="adtag">Watch an ad</small></button></div>
     <div id="shop-grid"></div>
     <h4>WRIST WRAPS <small>earned with seals</small></h4>
     <div id="wraps"></div>
+    <div class="adslot inline hidden" id="slot-shop"><div id="ad-shop"></div></div>
   </div>
 </section>
 
@@ -131,6 +135,7 @@
     <label>Field of view <input type="range" id="set-fov" min="65" max="100" step="1"></label>
     <label>Graphics <select id="set-quality"><option value="-1">Auto</option><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option></select></label>
     <label class="check"><input type="checkbox" id="set-invert"> Invert look Y</label>
+    <button class="btn small" id="set-training"><span>REPLAY TRAINING</span></button>
     <div class="keys">
       <div><kbd>W A S D</kbd> run</div><div><kbd>MOUSE</kbd> look</div><div><kbd>SPACE</kbd> leap · climb · wall kick</div>
       <div><kbd>SHIFT</kbd> sneak · slide · roll</div><div><kbd>LMB</kbd> / <kbd>F</kbd> shuriken</div><div><kbd>Q</kbd> smoke bomb</div>
@@ -144,6 +149,7 @@
     <header><h3>PAUSED</h3></header>
     <div id="p-contracts"></div>
     <button class="btn primary" id="p-resume"><span>RESUME</span></button>
+    <button class="btn gold reward" id="p-restock"><span>RESTOCK</span><small class="adtag">Ad · +3 shuriken, +1 smoke</small></button>
     <button class="btn" id="p-checkpoint"><span>BACK TO CHECKPOINT</span></button>
     <button class="btn" id="p-restart"><span>RESTART NIGHT</span></button>
     <button class="btn" id="p-settings"><span>SETTINGS</span></button>
@@ -158,9 +164,9 @@
     <h3 class="big">CAPTURED</h3>
     <p id="fail-text">The night watch has you.</p>
     <button class="btn primary" id="f-checkpoint"><span>BACK TO CHECKPOINT</span></button>
-    <button class="btn gold" id="f-revive"><span>SLIP THE ROPES</span><small>Watch ad · carry on</small></button>
-    <button class="btn" id="f-restart"><span>RESTART NIGHT</span></button>
-    <button class="btn ghost" id="f-quit"><span>QUIT TO MENU</span></button>
+    <button class="btn gold reward" id="f-revive"><span>SLIP THE ROPES</span><small class="adtag">Watch ad · carry on</small></button>
+    <div class="pair"><button class="btn" id="f-restart"><span>RESTART NIGHT</span></button><button class="btn ghost" id="f-quit"><span>QUIT TO MENU</span></button></div>
+    <div class="adslot inline hidden" id="slot-fail"><div id="ad-fail"></div></div>
   </div>
 </section>
 
@@ -185,13 +191,14 @@
         <div class="sealbox cat" id="seal-cat"><b class="jp">招</b><span>LUCKY CAT</span><small>Hidden on every night</small></div>
       </div>
     </div>
-    <div class="earn"><span>EARNED</span><span class="koban big"><b class="coin"></b><span id="r-earn">0</span></span><button class="btn gold small" id="r-double"><span>DOUBLE IT</span><small>Watch an ad</small></button></div>
+    <div class="earn"><span>EARNED</span><span class="koban big"><b class="coin"></b><span id="r-earn">0</span></span><button class="btn gold small reward" id="r-double"><span>DOUBLE IT</span><small class="adtag">Watch an ad</small></button><button class="btn gold small reward" id="r-gear"><span>GEAR UP</span><small class="adtag">+3 shuriken · +1 smoke next night</small></button></div>
     <div class="res-btns">
       <button class="btn primary" id="r-next"><span>NEXT NIGHT</span></button>
       <button class="btn" id="r-retry"><span>RUN IT AGAIN</span></button>
       <button class="btn" id="r-shop"><span>HIDEOUT</span></button>
       <button class="btn ghost" id="r-menu"><span>MENU</span></button>
     </div>
+    <div class="adslot inline hidden" id="slot-results"><div id="ad-results"></div></div>
   </div>
 </section>
 

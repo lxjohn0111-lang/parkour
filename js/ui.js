@@ -2,6 +2,11 @@
 import * as THREE from 'three';
 import { LEVELS, UPGRADES, WRAPS, PALETTES } from './config.js';
 import { CONTRACTS } from './mission.js';
+import { SDK } from './sdk.js';
+import { TUTORIAL } from './config.js';
+
+// Banner spots: only on menus and end screens, never during play.
+const SLOTS = { menu: 'ad-menu', results: 'ad-results', failed: 'ad-fail', shop: 'ad-shop' };
 import { Save } from './save.js';
 import { fmtTime, clamp } from './util.js';
 
@@ -31,6 +36,55 @@ export class UI {
     if (name === 'menu') this.refreshMenu();
     if (name === 'nights') this.renderNights();
     if (name === 'shop') this.renderShop();
+    if (name === 'pause') { const r = $('p-restock'); r.classList.toggle('hidden', !!this.game.run.restocked); r.disabled = false; }
+    this.placeBanners(name);
+  }
+
+  // ---- banners: sized to the free space beside or below the screen's panel, so they never
+  // cover the game's buttons; framed to sit in the game's own ink-and-gold style
+  placeBanners(name) {
+    for (const [scr, id] of Object.entries(SLOTS)) {
+      if (scr === name) continue;
+      const slot = $(id).parentElement;
+      if (!slot.classList.contains('hidden')) { slot.classList.add('hidden'); SDK.clearBanner(id); }
+    }
+    const id = SLOTS[name];
+    if (!id || !SDK.bannersLive) return;
+    requestAnimationFrame(() => {
+      if (this.current !== name) return;
+      const slot = $(id).parentElement, el = $(id), W = innerWidth, H = innerHeight, m = 14;
+      let size = null;
+      if (slot.classList.contains('inline')) {
+        // a strip reserved inside the panel, under its buttons; only a size that is fully on
+        // screen without scrolling, otherwise none at all
+        const panel = slot.parentElement, inner = panel.clientWidth - 40;
+        const free = panel.scrollHeight > panel.clientHeight + 1 ? 0 : H - panel.getBoundingClientRect().height - 24;
+        const sizes = name === 'failed' ? [[300, 250], [728, 90], [468, 60], [320, 50]] : [[728, 90], [468, 60], [320, 50]];
+        size = sizes.find(([w, h]) => w + 12 <= inner && h + 34 <= free);
+        if (!size) return;
+        el.style.width = size[0] + 'px'; el.style.height = size[1] + 'px';
+      } else {
+        // the menu: the free space right of the title
+        const r = $('s-menu').querySelector('.title').getBoundingClientRect();
+        const side = W - r.right - 2 * m;
+        let pos = null;
+        if (side >= 312 && H >= 70 + 280 + m) { size = [300, 250]; pos = { left: r.right + m + (side - 312) / 2, top: Math.max(70, (H - 280) / 2) }; }
+        else if (side >= 332 && H >= 150) { size = [320, 50]; pos = { left: W - 332 - m, top: H - 80 - m }; }
+        if (!size) return;
+        el.style.width = size[0] + 'px'; el.style.height = size[1] + 'px';
+        slot.style.left = pos.left + 'px'; slot.style.top = pos.top + 'px';
+      }
+      slot.classList.remove('hidden');
+      if (!SDK.showBanner(id) && !el.childElementCount) slot.classList.add('hidden');
+    });
+  }
+  // a quiet dark card while a midgame ad is on screen
+  adBreak(on) { document.body.classList.toggle('adbreak', on); }
+  rewardTaken(id, text) {
+    const b = $(id);
+    b.disabled = true;
+    b.querySelector('span').textContent = text;
+    const t = b.querySelector('.adtag'); if (t) t.textContent = '✓';
   }
   hideScreens() { this.show(null); }
   hud(on) { $('hud').classList.toggle('hidden', !on); document.body.classList.toggle('playing', on); }
@@ -46,17 +100,21 @@ export class UI {
     document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => { g.audio.ui(); this.show(this.backTo); }));
     click('p-resume', () => g.resume());
     click('p-checkpoint', () => g.respawn(false));
-    click('p-restart', () => g.restartRun(false));
+    click('p-restart', () => g.restartRun(true));
+    click('p-restock', () => g.restock());
+    click('r-gear', () => g.gearUp());
+    click('shop-free', () => g.freeKoban());
+    click('set-training', () => g.startRun(TUTORIAL));
     click('p-settings', () => { this.backTo = 'pause'; this.show('settings'); });
-    click('p-quit', () => g.toMenu());
+    click('p-quit', () => g.toMenu(false, true));
     click('f-checkpoint', () => g.respawn(true));
     click('f-revive', () => g.reviveWithAd());
     click('f-restart', () => g.restartRun(true));
-    click('f-quit', () => g.toMenu());
+    click('f-quit', () => g.toMenu(false, true));
     click('r-next', () => g.nextRun());
     click('r-retry', () => g.restartRun(true));
     click('r-shop', () => { this.backTo = 'results'; this.show('shop'); });
-    click('r-menu', () => g.toMenu());
+    click('r-menu', () => g.toMenu(false, true));
     click('r-double', () => g.doubleReward());
     // settings
     const s = () => Save.data.settings;
@@ -106,6 +164,9 @@ export class UI {
   renderShop() {
     const grid = $('shop-grid'), d = Save.data, g = this.game;
     $('shop-koban').textContent = d.koban;
+    const free = $('shop-free'), wait = 180 - Math.floor((Date.now() - g.freeKobanAt) / 1000);
+    free.disabled = wait > 0;
+    free.querySelector('span').textContent = wait > 0 ? `+60 KOBAN IN ${Math.ceil(wait / 60)} MIN` : '+60 KOBAN';
     grid.innerHTML = '';
     for (const u of UPGRADES) {
       const lvl = Save.up(u.key), max = lvl >= u.costs.length, cost = u.costs[lvl];
@@ -140,7 +201,7 @@ export class UI {
   showResults(r) {
     const def = r.def;
     $('r-jp').textContent = def.jp;
-    $('r-sub').textContent = `${def.endless || def.daily ? def.name : `Night ${def.id} · ${def.name}`} · ${r.verb}`;
+    $('r-sub').textContent = `${def.endless || def.daily || def.tutorial ? def.name : `Night ${def.id} · ${def.name}`} · ${r.verb}`;
     const rk = $('r-rank'); rk.textContent = r.rank; rk.className = 'rank ' + r.rank;
     $('r-time').textContent = fmtTime(r.time);
     const par = $('r-par'); par.textContent = `par ${fmtTime(def.par)}`; par.className = r.time <= def.par ? 'good' : '';
@@ -153,6 +214,10 @@ export class UI {
     $('seal-cat').classList.toggle('on', r.cat); $('seal-cat').classList.toggle('new', r.newCat);
     $('r-earn').textContent = r.earn;
     $('r-double').classList.toggle('hidden', r.earn <= 0);
+    const gear = $('r-gear');
+    gear.classList.toggle('hidden', !r.hasNext || !!this.game.gear);
+    gear.disabled = false; gear.querySelector('span').textContent = 'GEAR UP';
+    const gt = gear.querySelector('.adtag'); if (gt) gt.textContent = (SDK.sdk ? 'Ad · ' : '') + '+3 shuriken · +1 smoke next night';
     $('r-next').classList.toggle('hidden', !r.hasNext);
     $('r-next').querySelector('span').textContent = def.endless ? 'DEEPER' : 'NEXT NIGHT';
     this.show('results');

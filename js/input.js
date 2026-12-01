@@ -20,6 +20,7 @@ export class Input {
     addEventListener('blur', () => { this.keys.clear(); this.jump = false; });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas;
+      if (this.locked) this._fails = 0;
       if (!this.locked) { this._lockAt = performance.now(); game.onPointerUnlock(); }
     });
     document.addEventListener('pointerlockerror', () => this.lockFail());
@@ -46,15 +47,21 @@ export class Input {
 
   lock() {
     if (this.touch || this.locked || this.lockFailed) return;
+    // without a click the browser always refuses: wait for the player's first click instead
+    const ua = navigator.userActivation;
+    if (ua && !ua.isActive) return;
     try {
       const p = this.canvas.requestPointerLock();
       if (p && p.catch) p.catch(() => this.lockFail());
     } catch (e) { this.lockFail(); }
   }
-  // Some embeds refuse pointer lock: fall back to click-and-drag look.
+  // Some embeds refuse pointer lock: after two real refusals, fall back to click-and-drag look.
+  // (Browsers also refuse briefly right after the lock was released; that does not count.)
   lockFail() {
     this.locked = false;
-    if (this.lockFailed) return;
+    if (this.lockFailed || performance.now() - this._lockAt < 1600) return;
+    this._fails = (this._fails || 0) + 1;
+    if (this._fails < 2) return;
     this.lockFailed = true;
     this.game.onLockFailed && this.game.onLockFailed();
   }

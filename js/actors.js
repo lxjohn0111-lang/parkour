@@ -164,6 +164,7 @@ class Guard {
     this.t += dt; this.barkCd -= dt; this.attackCd -= dt; this.jumpCd -= dt;
     if (this.tower) return this.updateTower(dt, pl);
     if (this.downT >= 0) return this.updateDown(dt);
+    if (this.def && this.def.dummy) { this.sees = false; this.aware = 0; this.lookYaw = 0; this.state = 'patrol'; this.physics(dt, 0, 0, 0); return this.sync(dt); }
     const alert = A.alert;
     // the mark and the courier do not fight: they cower and shout
     if (this.role && this.state === 'chase') { this.state = 'search'; this.wait = 4; }

@@ -75,6 +75,7 @@ export class Mission {
     // two bonus contracts, the same every time this night is played
     const pool = Object.keys(CONTRACTS).filter((k) => !(CONTRACTS[k].needs === 'hay' && !world.hayCount));
     this.contracts = [];
+    if (def.tutorial) pool.length = 0;
     while (this.contracts.length < 2 && pool.length) this.contracts.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
   }
 

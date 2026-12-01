@@ -128,6 +128,13 @@ function randomNight(L, seed) {
   return L;
 }
 
+// The training night every new player starts on: short, no regular watch, one guard to practise on.
+export const TUTORIAL = {
+  id: 0, tutorial: true, name: 'Training Night', jp: '修行', d: 0, seed: 4242, rows: 6, sentries: 0, patrols: 0, towers: 0,
+  feats: { b: 0, c: 0, k: 0 }, pieces: { hay: 0, slide: 0, wall: 0 }, mission: 'steal', profile: 'rolling', weather: 'clear',
+  hound: 5.2, par: 75, intro: '', hints: [],
+};
+
 export function endlessLevel(depth, seed) {
   const t = Math.min(depth, 14);
   const L = {
