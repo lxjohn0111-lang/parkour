@@ -51,7 +51,7 @@ class Game {
     this.hp = 100; this.stars = 0; this.smokes = 0; this.invuln = 0; this.calmT = 0;
     this.hookTarget = null; this.hookScanT = 0; this.hintQ = []; this.hintT = 0; this.coinStreak = 0; this.coinT = 0;
     this.fxHurt = 0; this.fxFlash = 0; this.fade = 1; this.fadeTarget = 0; this.fxHidden = 0; this.sat = 1;
-    this.endlessDepth = 1; this.sessionPlay = 0; this.gear = null; this.freeKobanAt = -1e9;
+    this.endlessDepth = 1; this.gear = null; this.freeKobanAt = -1e9;
     this.diag = new Diag(); this.diag.game = this; this.diagT = 0;
     this.tally = {};
     this.ts = 1; this.slowT = 0; this.slowK = 1; this.freezeT = 0; this.fovKick = 0; this.alarmK = 0;
@@ -249,9 +249,14 @@ class Game {
     this.state = state;
     const playing = state === 'playing';
     this.input.enabled = playing;
-    if (playing) { this.input.lock(); SDK.gameplayStart(); this.audio.resume(); }
-    if (!playing) { this.audio.slow(false); this.ts = 1; this.slowT = 0; this.freezeT = 0; }
-    else { SDK.gameplayStop(); this.audio.stopLoops(); this.audio.setWind(0); }
+    if (playing) {
+      this.input.lock(); this.audio.resume();
+      // CrazyGames: gameplay counts from the player's first move, not from the level appearing
+      if (this.run && this.run.started) SDK.gameplayStart();
+    } else {
+      SDK.gameplayStop(); this.audio.stopLoops(); this.audio.setWind(0);
+      this.audio.slow(false); this.ts = 1; this.slowT = 0; this.freezeT = 0;
+    }
     if (state !== 'playing' && state !== 'finale') this.input.unlock();
     this.player.arms.visible = state === 'playing' || state === 'paused' || state === 'failed';
     document.getElementById('kite').classList.toggle('hidden', state !== 'finale');
@@ -295,9 +300,9 @@ class Game {
   }
   onRestartKey() { if (this.state === 'playing' && this.run.started) this.respawn(false); }
 
-  async toMenu(first = false, withAd = false) {
+  // Back to the menu is navigation: no ad here (ads come when the player starts the next night)
+  async toMenu(first = false) {
     if (!first) { this.fadeTarget = 1; await wait(300); }
-    if (withAd) await this.showMidgame();
     this.over = true;
     this.set('menu');
     this.ui.hud(false); this.ui.clearTransient();
@@ -314,10 +319,8 @@ class Game {
     else def = LEVELS[Math.min(LEVELS.length, this.def.id + 1) - 1];
     await this.startRun(def, true);
   }
-  // A natural break between runs (never during play). Nobody sees an ad before they have had a
-  // proper minute of play; after that the SDK decides whether one is due.
+  // A natural break before a night starts (never during play); the SDK decides whether one is due.
   async showMidgame() {
-    if (this.sessionPlay < 60) return;
     this.ui.adBreak(true);
     await SDK.midgame();
     this.ui.adBreak(false);
@@ -645,7 +648,7 @@ class Game {
 
   step(dt) {
     const p = this.player, A = this.actors, inp = this.input, r = this.run;
-    if (!r.started && (inp.moveX || inp.moveZ || inp.jumpPressed)) r.started = true;
+    if (!r.started && (inp.moveX || inp.moveZ || inp.jumpPressed)) { r.started = true; SDK.gameplayStart(); }
     if (r.started && !this.over) r.time += dt;
     this.invuln = Math.max(0, this.invuln - dt); this.coinT -= dt;
     // diagnostics (touch devices only): a few samples while the stick is held, a save now and then
@@ -674,7 +677,6 @@ class Game {
     A.update(dt);
     this.mission.update(dt);
     this.tutorial.update(dt);
-    if (!this.over) this.sessionPlay += dt;
     if (this.escapeT > 0) { this.escapeT -= dt; if (this.escapeT <= 0 && !this.over) this.releaseHound(); }
     this.hunter.update(dt);
     this.combo.update(dt);

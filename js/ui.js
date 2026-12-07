@@ -6,7 +6,7 @@ import { SDK } from './sdk.js';
 import { TUTORIAL } from './config.js';
 
 // Banner spots: only on menus and end screens, never during play.
-const SLOTS = { menu: 'ad-menu', results: 'ad-results', failed: 'ad-fail', shop: 'ad-shop' };
+const SLOTS = { results: 'ad-results', failed: 'ad-fail', shop: 'ad-shop' };
 import { Save } from './save.js';
 import { fmtTime, clamp } from './util.js';
 
@@ -42,6 +42,8 @@ export class UI {
 
   // ---- banners: sized to the free space beside or below the screen's panel, so they never
   // cover the game's buttons; framed to sit in the game's own ink-and-gold style
+  // Banners only on end screens and the hideout, never in play or on the main menu. Each sits in a
+  // strip reserved inside its panel, under the buttons, and only in a size that is fully on screen.
   placeBanners(name) {
     for (const [scr, id] of Object.entries(SLOTS)) {
       if (scr === name) continue;
@@ -52,32 +54,18 @@ export class UI {
     if (!id || !SDK.bannersLive) return;
     requestAnimationFrame(() => {
       if (this.current !== name) return;
-      const slot = $(id).parentElement, el = $(id), W = innerWidth, H = innerHeight, m = 14;
-      let size = null;
-      if (slot.classList.contains('inline')) {
-        // a strip reserved inside the panel, under its buttons; only a size that is fully on
-        // screen without scrolling, otherwise none at all
-        const panel = slot.parentElement, inner = panel.clientWidth - 40;
-        const free = panel.scrollHeight > panel.clientHeight + 1 ? 0 : H - panel.getBoundingClientRect().height - 24;
-        const sizes = name === 'failed' ? [[300, 250], [728, 90], [468, 60], [320, 50]] : [[728, 90], [468, 60], [320, 50]];
-        size = sizes.find(([w, h]) => w + 12 <= inner && h + 34 <= free);
-        if (!size) return;
-        el.style.width = size[0] + 'px'; el.style.height = size[1] + 'px';
-      } else {
-        // the menu: the free space right of the title
-        const r = $('s-menu').querySelector('.title').getBoundingClientRect();
-        const side = W - r.right - 2 * m;
-        let pos = null;
-        if (side >= 312 && H >= 70 + 280 + m) { size = [300, 250]; pos = { left: r.right + m + (side - 312) / 2, top: Math.max(70, (H - 280) / 2) }; }
-        else if (side >= 332 && H >= 150) { size = [320, 50]; pos = { left: W - 332 - m, top: H - 80 - m }; }
-        if (!size) return;
-        el.style.width = size[0] + 'px'; el.style.height = size[1] + 'px';
-        slot.style.left = pos.left + 'px'; slot.style.top = pos.top + 'px';
-      }
+      const el = $(id), slot = el.parentElement, panel = slot.parentElement;
+      const inner = panel.clientWidth - 40;
+      const free = panel.scrollHeight > panel.clientHeight + 1 ? 0 : innerHeight - panel.getBoundingClientRect().height - 24;
+      const sizes = name === 'failed' ? [[300, 250], [728, 90], [468, 60], [320, 50]] : [[728, 90], [468, 60], [320, 50]];
+      const size = sizes.find(([w, h]) => w + 12 <= inner && h + 34 <= free);
+      if (!size) return;
+      el.style.width = size[0] + 'px'; el.style.height = size[1] + 'px';
       slot.classList.remove('hidden');
       if (!SDK.showBanner(id) && !el.childElementCount) slot.classList.add('hidden');
     });
   }
+
   // a quiet dark card while a midgame ad is on screen
   adBreak(on) { document.body.classList.toggle('adbreak', on); }
   rewardTaken(id, text) {
@@ -91,12 +79,12 @@ export class UI {
 
   bind() {
     const g = this.game, click = (id, fn) => $(id).addEventListener('click', () => { g.audio.init(); g.audio.ui(); fn(); });
-    click('b-play', () => g.startRun(g.nextCampaignLevel()));
+    click('b-play', () => g.startRun(g.nextCampaignLevel(), true));
     click('b-nights', () => { this.backTo = 'menu'; this.show('nights'); });
     click('b-shop', () => { this.backTo = 'menu'; this.show('shop'); });
     click('b-settings', () => { this.backTo = 'menu'; this.show('settings'); });
-    click('b-daily', () => g.startRun(g.dailyDef()));
-    click('b-endless', () => g.startRun(g.endlessDef(1)));
+    click('b-daily', () => g.startRun(g.dailyDef(), true));
+    click('b-endless', () => g.startRun(g.endlessDef(1), true));
     document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => { g.audio.ui(); this.show(this.backTo); }));
     click('p-resume', () => g.resume());
     click('p-checkpoint', () => g.respawn(false));
@@ -106,15 +94,15 @@ export class UI {
     click('shop-free', () => g.freeKoban());
     click('set-training', () => g.startRun(TUTORIAL));
     click('p-settings', () => { this.backTo = 'pause'; this.show('settings'); });
-    click('p-quit', () => g.toMenu(false, true));
+    click('p-quit', () => g.toMenu());
     click('f-checkpoint', () => g.respawn(true));
     click('f-revive', () => g.reviveWithAd());
     click('f-restart', () => g.restartRun(true));
-    click('f-quit', () => g.toMenu(false, true));
+    click('f-quit', () => g.toMenu());
     click('r-next', () => g.nextRun());
     click('r-retry', () => g.restartRun(true));
     click('r-shop', () => { this.backTo = 'results'; this.show('shop'); });
-    click('r-menu', () => g.toMenu(false, true));
+    click('r-menu', () => g.toMenu());
     click('r-double', () => g.doubleReward());
     // settings
     const s = () => Save.data.settings;
@@ -156,8 +144,8 @@ export class UI {
       b.className = `night d${L.d}${locked ? ' locked' : ''}${L.id === d.unlocked ? ' next' : ''}`;
       const seals = (rec?.seals || [false, false, false]).map((s) => `<b class="seal${s ? ' on' : ''}"></b>`).join('');
       b.innerHTML = `<span class="num">NIGHT ${L.id} · ${PALETTES[L.d].time.toUpperCase()}</span><span class="jp">${L.jp}</span><span class="nm">${L.name}</span>
-        <span class="meta">${seals}${rec?.cat ? '<span class="jp">招</span>' : ''}<span>${rec?.best ? fmtTime(rec.best) : locked ? 'LOCKED' : '—'}</span><span class="rk">${rec?.rank || ''}</span></span>`;
-      b.addEventListener('click', () => { this.game.audio.ui(); this.game.startRun(L); });
+        <span class="meta">${seals}${rec?.cat ? '<span class="cat">CAT</span>' : ''}<span>${rec?.best ? fmtTime(rec.best) : locked ? 'LOCKED' : '—'}</span><span class="rk">${rec?.rank || ''}</span></span>`;
+      b.addEventListener('click', () => { this.game.audio.ui(); this.game.startRun(L, true); });
       grid.appendChild(b);
     }
   }

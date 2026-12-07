@@ -77,7 +77,8 @@ SDK v3 integration lives in `js/sdk.js` and `js/save.js`:
   had in this browser's localStorage is moved into the data module on first launch.
   Without the SDK (ad blocker, other hosts) the game falls back to localStorage.
 * `SDK.init()` on boot, `loadingStart` / `loadingStop` around world generation.
-* `gameplayStart` / `gameplayStop` on every transition in and out of live play.
+* `gameplayStart` when the player first moves in a night (not when the level appears), and again
+  on resume / revive; `gameplayStop` when play stops (pause, tab hidden, captured, escape, menu).
 * `happytime()` on an S rank or a newly earned seal.
 * Audio is muted while an ad plays and follows the platform's mute setting.
 
@@ -89,9 +90,9 @@ only, in the game's own ink-and-gold frame with an "Advertisement" label.
 
 | Kind | Where |
 | --- | --- |
-| Midgame | At natural breaks: next night, retry, restart, quit to menu. Only after a minute of play in the session, so the first minutes are ad-free; the SDK's own frequency cap decides the rest. |
+| Midgame | Before a night starts: RUN, DAILY NIGHT and ENDLESS on the main menu, every night in the Nights list, next night, retry, restart. Never on the way back to the menu (that is navigation) and never during play; the SDK's own frequency cap decides whether one plays. |
 | Rewarded | Revive in place (once per run) · double koban on the results screen · "gear up" (+3 shuriken, +1 smoke next night) · restock in the pause menu (once per run) · +60 koban in the hideout (every 3 minutes) |
-| Banner | Main menu (300×250 beside the title, 320×50 on short screens) · results · captured screen · hideout |
+| Banner | Results · captured screen · hideout. Not on the main menu (players leave it too quickly for a banner to render). |
 
 Banners use `requestResponsiveBanner` on a container sized to a standard ad size. A size is only
 used when the whole container is on screen without scrolling, otherwise no banner is requested.
